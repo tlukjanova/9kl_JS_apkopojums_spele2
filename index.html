@@ -1,0 +1,732 @@
+<!DOCTYPE html>
+<html lang="lv">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>JS duelis kosmosā – ar atskaiti skolotājai</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js"></script>
+<style>
+  :root {
+    --nakts: #120f33; --debess: #1d1850; --karte: #251f63; --linija: #3b3488;
+    --teksts: #f1eeff; --pelek: #b3acdf; --koralis: #ff5d4a; --pipar: #3ee6b0; --saule: #ffd166;
+    --p1: #4fc3ff; --p2: #ff7ad9;
+  }
+  * { box-sizing: border-box; }
+  html { background: #0a0826; }
+  body {
+    margin: 0; min-height: 100vh; color: var(--teksts);
+    font: 17px/1.5 "Segoe UI", Roboto, Arial, sans-serif;
+    background: radial-gradient(120% 70% at 75% 0%, #2d2475 0%, var(--nakts) 60%, #0a0826 100%) fixed;
+  }
+  #zvaigznes { position: fixed; inset: 0; width: 100%; height: 100%; z-index: -1; }
+  .konteiners { max-width: 980px; margin: 0 auto; padding: 28px 18px 48px; }
+  h1 { margin: 0; font-size: clamp(32px, 6vw, 52px); line-height: 1.05; text-align: center; letter-spacing: -.5px; }
+  h1 span { color: var(--saule); }
+  .apaksvirsraksts { text-align: center; color: var(--pelek); margin: 8px 0 26px; }
+  .ekrans { display: none; }
+  .ekrans.aktivs { display: block; }
+
+  button { font: inherit; cursor: pointer; border: 0; border-radius: 14px; }
+  button:focus-visible, input:focus-visible { outline: 3px solid var(--saule); outline-offset: 2px; }
+  .galvena-poga {
+    display: block; margin: 26px auto 0; padding: 14px 34px; font-size: 20px; font-weight: 700;
+    background: var(--koralis); color: #fff; box-shadow: 0 6px 0 #b63a2c;
+  }
+  .galvena-poga:active { transform: translateY(3px); box-shadow: 0 3px 0 #b63a2c; }
+
+  /* ---------- Sākuma ekrāns ---------- */
+  .speletaji { display: grid; grid-template-columns: 1fr 1fr; gap: 18px; }
+  .reg { background: var(--karte); border: 2px solid var(--linija); border-radius: 22px; padding: 20px; }
+  .reg h2 { margin: 0 0 12px; font-size: 22px; }
+  .reg.p1 h2 { color: var(--p1); } .reg.p2 h2 { color: var(--p2); }
+  .reg input {
+    width: 100%; height: 50px; padding: 0 14px; font-size: 18px; border-radius: 12px;
+    border: 2px solid var(--linija); background: var(--nakts); color: var(--teksts);
+  }
+  .reg .izvele-teksts { margin: 14px 0 8px; color: var(--pelek); font-size: 15px; }
+  .avatari { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
+  .avatari button { background: var(--nakts); border: 3px solid transparent; padding: 6px; aspect-ratio: 1; }
+  .avatari button svg { width: 100%; height: 100%; display: block; }
+  .reg.p1 .avatari button.izvelets { border-color: var(--p1); background: #1b3a5c; }
+  .reg.p2 .avatari button.izvelets { border-color: var(--p2); background: #4a1d4f; }
+  .kluda { text-align: center; color: var(--koralis); font-weight: 700; min-height: 1.5em; margin-top: 12px; }
+  .noteikumi { text-align: center; color: var(--pelek); margin-top: 16px; font-size: 15px; }
+
+  /* ---------- Spēles ekrāns ---------- */
+  .tablo { display: grid; grid-template-columns: 1fr auto 1fr; gap: 14px; align-items: center; }
+  .sp-karte {
+    display: flex; align-items: center; gap: 12px; padding: 12px 14px; border-radius: 20px;
+    background: var(--karte); border: 3px solid var(--linija); transition: transform .25s, border-color .25s, opacity .25s;
+    opacity: .55;
+  }
+  .sp-karte.p2 { flex-direction: row-reverse; text-align: right; }
+  .sp-karte.gajiens { opacity: 1; transform: scale(1.04); }
+  .sp-karte.p1.gajiens { border-color: var(--p1); box-shadow: 0 0 24px -4px var(--p1); }
+  .sp-karte.p2.gajiens { border-color: var(--p2); box-shadow: 0 0 24px -4px var(--p2); }
+  .sp-karte .bilde { width: 64px; height: 64px; flex: none; }
+  .sp-karte .bilde svg { width: 100%; height: 100%; display: block; }
+  .sp-karte .vards { font-weight: 700; font-size: 19px; overflow-wrap: anywhere; }
+  .sp-karte .punkti { font-size: 34px; font-weight: 800; line-height: 1; color: var(--saule); }
+  .sp-karte .punkti small { font-size: 14px; color: var(--pelek); font-weight: 500; }
+  .pop { animation: pop .5s; }
+  @keyframes pop { 40% { transform: scale(1.5); color: var(--pipar); } }
+  .vs { font-weight: 800; color: var(--pelek); font-size: 20px; }
+
+  .progress { height: 8px; background: var(--linija); border-radius: 6px; margin: 18px 0 6px; overflow: hidden; }
+  #progresaJosla { height: 100%; width: 0%; background: linear-gradient(90deg, var(--p1), var(--p2)); transition: width .4s; }
+  .progress-teksts { text-align: center; color: var(--pelek); font-size: 14px; }
+
+  .jautajuma-karte { margin-top: 16px; background: var(--debess); border: 2px solid var(--linija); border-radius: 24px; padding: clamp(18px, 4vw, 30px); }
+  #kursAtbild { font-size: 18px; font-weight: 700; margin-bottom: 8px; }
+  #kursAtbild.p1 { color: var(--p1); } #kursAtbild.p2 { color: var(--p2); }
+  #jautajums { font-size: clamp(21px, 3.4vw, 27px); font-weight: 700; line-height: 1.3; margin: 0 0 20px; }
+  code { font-family: Consolas, "Courier New", monospace; background: var(--nakts); color: var(--saule); padding: 2px 7px; border-radius: 6px; font-size: .92em; }
+  .atbildes { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+  .atbildes button {
+    text-align: left; padding: 14px 16px; min-height: 60px; background: var(--karte); color: var(--teksts);
+    border: 2px solid var(--linija); font-size: 18px; display: flex; gap: 12px; align-items: center;
+  }
+  .atbildes button:hover:not(:disabled) { border-color: var(--saule); }
+  .atbildes button .burts { flex: none; width: 32px; height: 32px; border-radius: 50%; background: var(--linija); display: grid; place-items: center; font-weight: 800; font-size: 15px; }
+  .atbildes button.pareizi { background: #134d3e; border-color: var(--pipar); }
+  .atbildes button.pareizi .burts { background: var(--pipar); color: var(--nakts); }
+  .atbildes button.nepareizi { background: #5a1f25; border-color: var(--koralis); }
+  .atbildes button.nepareizi .burts { background: var(--koralis); }
+  .atbildes button:disabled { cursor: default; }
+  #atsauksme { min-height: 1.6em; margin-top: 16px; font-weight: 700; font-size: 19px; text-align: center; }
+  #atsauksme.labi { color: var(--pipar); } #atsauksme.slikti { color: var(--koralis); }
+  #talakPoga { display: none; }
+
+  /* ---------- Beigu ekrāns ---------- */
+  .uzvara { text-align: center; background: var(--debess); border: 2px solid var(--linija); border-radius: 26px; padding: 30px 20px; }
+  .uzvara .kauss { width: 170px; height: 170px; margin: 0 auto; position: relative; }
+  .uzvara .kauss svg { width: 100%; height: 100%; }
+  .uzvara .kronis { position: absolute; left: 50%; top: -34px; width: 70px; transform: translateX(-50%); }
+  #uzvarasTeksts { font-size: clamp(28px, 5vw, 42px); font-weight: 800; margin: 18px 0 6px; color: var(--saule); }
+  .rezultati { display: flex; justify-content: center; gap: 16px; flex-wrap: wrap; margin-top: 18px; }
+  .rez { background: var(--karte); border-radius: 18px; padding: 12px 20px; display: flex; align-items: center; gap: 12px; }
+  .rez .bilde { width: 52px; height: 52px; } .rez .bilde svg { width: 100%; height: 100%; }
+  .rez b { font-size: 28px; color: var(--saule); }
+
+
+  .klase { max-width: 360px; margin: 18px auto 0; text-align: center; }
+  .klase label { display: block; color: var(--pelek); font-size: 15px; margin-bottom: 6px; }
+  .klase input { width: 100%; height: 46px; padding: 0 14px; font-size: 17px; border-radius: 12px; border: 2px solid var(--linija); background: var(--nakts); color: var(--teksts); text-align: center; }
+  pre.kods { margin: 0 0 20px; padding: 16px 18px; background: var(--nakts); border: 2px solid var(--linija); border-radius: 14px; overflow-x: auto; font: 15px/1.6 Consolas, "Courier New", monospace; color: #e6e1ff; }
+  #paskaidrojums { display: none; margin-top: 14px; padding: 14px 16px; border-radius: 14px; background: var(--karte); border-left: 5px solid var(--saule); font-size: 16px; }
+  #paskaidrojums b { color: var(--saule); }
+  .tema { display: inline-block; font-size: 13px; font-weight: 700; padding: 3px 10px; border-radius: 20px; background: var(--linija); color: var(--saule); margin-left: 8px; vertical-align: 2px; }
+  #sutisanasStatuss { margin-top: 18px; font-weight: 700; min-height: 1.5em; }
+  #pdfStatuss { font-weight: 700; min-height: 1.5em; margin-top: 4px; }
+  #pdfStatuss.ok { color: var(--pipar); } #pdfStatuss.err { color: var(--koralis); }
+  #sutisanasStatuss.ok { color: var(--pipar); } #sutisanasStatuss.err { color: var(--koralis); }
+  .rezerves { display: none; gap: 10px; justify-content: center; flex-wrap: wrap; margin-top: 10px; }
+  .maza-poga { padding: 10px 18px; background: var(--karte); color: var(--teksts); border: 2px solid var(--linija); font-weight: 600; text-decoration: none; border-radius: 12px; font-size: 16px; }
+  .atskaite { margin-top: 26px; text-align: left; }
+  .atskaite h3 { margin: 0 0 10px; font-size: 20px; }
+  .tabula-vieta { overflow-x: auto; border-radius: 14px; border: 2px solid var(--linija); }
+  table { width: 100%; border-collapse: collapse; font-size: 15px; min-width: 640px; }
+  th, td { padding: 9px 12px; border-bottom: 1px solid var(--linija); text-align: left; vertical-align: top; }
+  th { background: var(--karte); color: var(--pelek); font-weight: 600; }
+  td.ok { color: var(--pipar); font-weight: 700; } td.ne { color: var(--koralis); font-weight: 700; }
+  td code { font-size: 13px; }
+
+  @media (max-width: 640px) {
+    .speletaji, .atbildes { grid-template-columns: 1fr; }
+    .tablo { grid-template-columns: 1fr 1fr; }
+    .vs { display: none; }
+    .sp-karte { flex-direction: column !important; text-align: center !important; gap: 6px; }
+    .sp-karte .bilde { width: 52px; height: 52px; }
+  }
+  @media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }
+</style>
+</head>
+<body>
+<svg id="zvaigznes" aria-hidden="true"></svg>
+
+<div class="konteiners">
+  <h1>JS duelis <span>kosmosā</span></h1>
+  <p class="apaksvirsraksts">Divi spēlētāji, katram 15 jautājumi par JavaScript. Uzvar tas, kurš savāc vairāk punktu!</p>
+
+  <!-- ===== 1. SĀKUMA EKRĀNS ===== -->
+  <section id="sakumaEkrans" class="ekrans aktivs">
+    <div class="speletaji">
+      <div class="reg p1">
+        <h2>1. spēlētājs</h2>
+        <input id="vards1" type="text" maxlength="16" placeholder="Ievadi savu vārdu">
+        <div class="izvele-teksts">Izvēlies savu tēlu:</div>
+        <div class="avatari" id="avatari1"></div>
+      </div>
+      <div class="reg p2">
+        <h2>2. spēlētājs</h2>
+        <input id="vards2" type="text" maxlength="16" placeholder="Ievadi savu vārdu">
+        <div class="izvele-teksts">Izvēlies savu tēlu:</div>
+        <div class="avatari" id="avatari2"></div>
+      </div>
+    </div>
+    <div class="klase">
+      <label for="klase">Klase vai grupa (nav obligāti)</label>
+      <input id="klase" type="text" maxlength="20" placeholder="piem., 9.a">
+    </div>
+    <div class="kluda" id="sakumaKluda"></div>
+    <button class="galvena-poga" id="saktPoga">Sākt dueli</button>
+    <p class="noteikumi">Spēlētāji atbild pēc kārtas. Par katru pareizu atbildi saņem 1 punktu. Beigās rezultāti automātiski tiek nosūtīti skolotājai un saglabāti PDF failā.</p>
+  </section>
+
+  <!-- ===== 2. SPĒLES EKRĀNS ===== -->
+  <section id="spelesEkrans" class="ekrans">
+    <div class="tablo">
+      <div class="sp-karte p1" id="karte1">
+        <div class="bilde" id="bilde1"></div>
+        <div><div class="vards" id="tabloVards1"></div><div class="punkti"><span id="punkti1">0</span> <small>punkti</small></div></div>
+      </div>
+      <div class="vs">VS</div>
+      <div class="sp-karte p2" id="karte2">
+        <div class="bilde" id="bilde2"></div>
+        <div><div class="vards" id="tabloVards2"></div><div class="punkti"><span id="punkti2">0</span> <small>punkti</small></div></div>
+      </div>
+    </div>
+
+    <div class="progress"><div id="progresaJosla"></div></div>
+    <div class="progress-teksts" id="progresaTeksts"></div>
+
+    <div class="jautajuma-karte">
+      <div id="kursAtbild"></div>
+      <p id="jautajums"></p>
+      <pre class="kods" id="kods" style="display:none"></pre>
+      <div class="atbildes" id="atbildes"></div>
+      <div id="atsauksme"></div>
+      <div id="paskaidrojums"></div>
+      <button class="galvena-poga" id="talakPoga">Tālāk</button>
+    </div>
+  </section>
+
+  <!-- ===== 3. BEIGU EKRĀNS ===== -->
+  <section id="beiguEkrans" class="ekrans">
+    <div class="uzvara">
+      <div class="kauss">
+        <svg class="kronis" id="kronis" viewBox="0 0 70 40" aria-hidden="true">
+          <path d="M4 36 L8 8 L22 22 L35 2 L48 22 L62 8 L66 36 Z" fill="#ffd166" stroke="#c99a2e" stroke-width="2"/>
+          <circle cx="35" cy="24" r="4" fill="#ff5d4a"/>
+        </svg>
+        <div id="uzvaretajaBilde"></div>
+      </div>
+      <div id="uzvarasTeksts"></div>
+      <div style="color: var(--pelek)" id="uzvarasApraksts"></div>
+      <div class="rezultati" id="rezultati"></div>
+      <div id="sutisanasStatuss"></div>
+      <div id="pdfStatuss"></div>
+      <button class="galvena-poga" id="atkalPoga">Spēlēt vēlreiz</button>
+      <div class="atskaite">
+        <h3>Atskaite par katru atbildi</h3>
+        <div class="tabula-vieta"><table>
+          <thead><tr><th>Spēlētājs</th><th>Nr.</th><th>Tēma</th><th>Jautājums</th><th>Atbilde</th><th>Pareizā atbilde</th><th>Rezultāts</th></tr></thead>
+          <tbody id="atskaitesRindas"></tbody>
+        </table></div>
+      </div>
+    </div>
+  </section>
+</div>
+
+<script>
+// =====================================================
+//  TĒLI (bildes) – katrs ir neliels SVG zīmējums
+// =====================================================
+const TELI = [
+  { nosaukums: "Astronauts", svg:
+    '<svg viewBox="0 0 100 100"><circle cx="50" cy="50" r="48" fill="#2d2475"/>' +
+    '<rect x="26" y="66" width="48" height="30" rx="14" fill="#eceaf7"/><rect x="40" y="72" width="20" height="10" rx="3" fill="#4fc3ff"/>' +
+    '<circle cx="50" cy="42" r="28" fill="#f4f2ff"/><rect x="30" y="30" width="40" height="26" rx="13" fill="#16123f"/>' +
+    '<path d="M36 36 Q42 32 48 36" stroke="#4fc3ff" stroke-width="4" fill="none" stroke-linecap="round"/>' +
+    '<circle cx="76" cy="26" r="4" fill="#ff5d4a"/></svg>' },
+  { nosaukums: "Robots", svg:
+    '<svg viewBox="0 0 100 100"><circle cx="50" cy="50" r="48" fill="#1f4d5c"/>' +
+    '<line x1="50" y1="12" x2="50" y2="24" stroke="#c9d3dd" stroke-width="4"/><circle cx="50" cy="11" r="5" fill="#ff5d4a"/>' +
+    '<rect x="24" y="24" width="52" height="42" rx="10" fill="#c9d3dd"/><rect x="18" y="38" width="8" height="16" rx="3" fill="#9aa7b4"/><rect x="74" y="38" width="8" height="16" rx="3" fill="#9aa7b4"/>' +
+    '<circle cx="39" cy="42" r="8" fill="#16123f"/><circle cx="61" cy="42" r="8" fill="#16123f"/><circle cx="39" cy="42" r="3.5" fill="#3ee6b0"/><circle cx="61" cy="42" r="3.5" fill="#3ee6b0"/>' +
+    '<rect x="36" y="55" width="28" height="5" rx="2" fill="#16123f"/><rect x="30" y="70" width="40" height="24" rx="6" fill="#9aa7b4"/></svg>' },
+  { nosaukums: "Citplanētietis", svg:
+    '<svg viewBox="0 0 100 100"><circle cx="50" cy="50" r="48" fill="#3a1f5c"/>' +
+    '<line x1="38" y1="22" x2="30" y2="8" stroke="#5ed35a" stroke-width="4" stroke-linecap="round"/><circle cx="30" cy="8" r="5" fill="#ffd166"/>' +
+    '<line x1="62" y1="22" x2="70" y2="8" stroke="#5ed35a" stroke-width="4" stroke-linecap="round"/><circle cx="70" cy="8" r="5" fill="#ffd166"/>' +
+    '<ellipse cx="50" cy="50" rx="32" ry="30" fill="#5ed35a"/><ellipse cx="50" cy="50" rx="32" ry="30" fill="none" stroke="#3fa83c" stroke-width="3"/>' +
+    '<ellipse cx="38" cy="46" rx="9" ry="12" fill="#16123f"/><ellipse cx="62" cy="46" rx="9" ry="12" fill="#16123f"/>' +
+    '<circle cx="40" cy="42" r="3" fill="#fff"/><circle cx="64" cy="42" r="3" fill="#fff"/>' +
+    '<path d="M40 64 Q50 72 60 64" stroke="#16123f" stroke-width="4" fill="none" stroke-linecap="round"/><rect x="34" y="80" width="32" height="16" rx="8" fill="#3fa83c"/></svg>' },
+  { nosaukums: "Raķete", svg:
+    '<svg viewBox="0 0 100 100"><circle cx="50" cy="50" r="48" fill="#4a1d3f"/>' +
+    '<path d="M42 78 Q50 98 58 78 Z" fill="#ffd166"/><path d="M38 62 L26 80 L40 76 Z" fill="#c23a2c"/><path d="M62 62 L74 80 L60 76 Z" fill="#c23a2c"/>' +
+    '<path d="M50 10 C66 24 66 52 62 78 L38 78 C34 52 34 24 50 10 Z" fill="#f4f1ff"/>' +
+    '<path d="M50 10 C57 16 61 24 62 32 L38 32 C39 24 43 16 50 10 Z" fill="#ff5d4a"/>' +
+    '<circle cx="50" cy="48" r="9" fill="#2d2475" stroke="#ff5d4a" stroke-width="3"/>' +
+    '<circle cx="47" cy="45" r="2.5" fill="#fff"/></svg>' },
+  { nosaukums: "Kosmosa kaķis", svg:
+    '<svg viewBox="0 0 100 100"><circle cx="50" cy="50" r="48" fill="#5c3a1f"/>' +
+    '<path d="M24 40 L28 14 L44 30 Z" fill="#ffa94d"/><path d="M76 40 L72 14 L56 30 Z" fill="#ffa94d"/>' +
+    '<circle cx="50" cy="54" r="30" fill="#ffa94d"/><path d="M30 42 L40 46 M30 52 L40 52" stroke="#d9772b" stroke-width="3" stroke-linecap="round"/>' +
+    '<ellipse cx="40" cy="52" rx="5" ry="7" fill="#16123f"/><ellipse cx="60" cy="52" rx="5" ry="7" fill="#16123f"/>' +
+    '<path d="M46 62 L54 62 L50 67 Z" fill="#ff5d4a"/><path d="M50 67 Q44 74 40 70 M50 67 Q56 74 60 70" stroke="#16123f" stroke-width="2.5" fill="none" stroke-linecap="round"/>' +
+    '<path d="M18 30 A40 40 0 0 1 82 30" stroke="#b3e5ff" stroke-width="4" fill="none" opacity=".7"/></svg>' },
+  { nosaukums: "Planēta", svg:
+    '<svg viewBox="0 0 100 100"><circle cx="50" cy="50" r="48" fill="#1d3a2f"/>' +
+    '<circle cx="50" cy="50" r="26" fill="#ffd166"/><path d="M28 40 Q50 32 72 42" stroke="#e8b84a" stroke-width="5" fill="none"/>' +
+    '<ellipse cx="50" cy="54" rx="44" ry="11" fill="none" stroke="#ff5d4a" stroke-width="5" transform="rotate(-14 50 54)"/>' +
+    '<circle cx="42" cy="50" r="3.5" fill="#16123f"/><circle cx="58" cy="50" r="3.5" fill="#16123f"/>' +
+    '<path d="M43 58 Q50 64 57 58" stroke="#16123f" stroke-width="3" fill="none" stroke-linecap="round"/>' +
+    '<circle cx="18" cy="20" r="3" fill="#fff"/><circle cx="82" cy="78" r="2.5" fill="#fff"/></svg>' }
+];
+
+// =====================================================
+//  SKOLOTĀJAS E-PASTS – uz šo adresi tiek sūtīti rezultāti
+// =====================================================
+const SKOLOTAJAS_EPASTS = "tlukjanova78@gmail.com";
+
+// =====================================================
+//  JAUTĀJUMI – t: tēma, j: jautājums, a: atbilžu varianti, p: pareizās atbildes numurs (0 = pirmā)
+//  Katrs spēlētājs saņem 2 jautājumus no katras tēmas = 10 jautājumi
+// =====================================================
+const TEMAS = ["Mainīgie", "Ievade", "Pogas", "Aprēķini", "Izvade"];
+
+const JAUTAJUMI = [
+  // ---------- MAINĪGIE ----------
+  { t: "Mainīgie", j: "Ar kuru atslēgvārdu izveido mainīgo, kura vērtību var mainīt?", a: ["<code>let</code>", "<code>const</code>", "<code>function</code>", "<code>Number</code>"], p: 0 },
+  { t: "Mainīgie", j: "Ar kuru atslēgvārdu izveido nemainīgu vērtību (konstanti)?", a: ["<code>const</code>", "<code>let</code>", "<code>prompt</code>", "<code>button</code>"], p: 0 },
+  { t: "Mainīgie", j: "Kurš mainīgā nosaukums ir pareizs?", a: ["<code>dienuSkaits</code>", "<code>1grupa</code>", "<code>dienas+stundas</code>", "<code>var</code>"], p: 0 },
+  { t: "Mainīgie", j: "Ko programmēšanā nozīmē zīme <code>=</code>?", a: ["Piešķir vērtību mainīgajam", "Salīdzina divus skaitļus", "Saskaita skaitļus", "Beidz programmu"], p: 0 },
+  { t: "Mainīgie", j: "Kāda vērtība būs mainīgajā <code>x</code>?<br><code>let x = 5;</code> <code>x = x + 2;</code>", a: ["7", "5", "2", "52"], p: 0 },
+  { t: "Mainīgie", j: "Kas ir mainīgais?", a: ["Nosaukta atmiņas vieta, kur glabā vērtību", "Poga tīmekļa lapā", "HTML tags", "Kļūdas paziņojums"], p: 0 },
+
+  // ---------- IEVADE (input) ----------
+  { t: "Ievade", j: "Kurš HTML tags izveido ievades lauku?", a: ["<code>&lt;input&gt;</code>", "<code>&lt;button&gt;</code>", "<code>&lt;p&gt;</code>", "<code>&lt;h1&gt;</code>"], p: 0 },
+  { t: "Ievade", j: "Kā JavaScript nolasa to, ko lietotājs ierakstīja ievades laukā?", a: ["<code>.value</code>", "<code>.innerHTML</code>", "<code>.style</code>", "<code>.src</code>"], p: 0 },
+  { t: "Ievade", j: "Kāds atribūts ievades laukā parāda pelēku paskaidrojošu tekstu?", a: ["<code>placeholder</code>", "<code>id</code>", "<code>onclick</code>", "<code>value</code>"], p: 0 },
+  { t: "Ievade", j: "Kā izveidot ievades lauku tieši skaitļiem?", a: ["<code>&lt;input type=\"number\"&gt;</code>", "<code>&lt;input type=\"text\"&gt;</code>", "<code>&lt;number&gt;</code>", "<code>&lt;input type=\"email\"&gt;</code>"], p: 0 },
+  { t: "Ievade", j: "Kura komanda atver logu, kurā lietotājs var ievadīt datus?", a: ["<code>prompt()</code>", "<code>alert()</code>", "<code>Math.round()</code>", "<code>toFixed()</code>"], p: 0 },
+  { t: "Ievade", j: "Kāda veida vērtību vienmēr atgriež ievades lauka <code>.value</code>?", a: ["Tekstu", "Skaitli", "Krāsu", "Pogu"], p: 0 },
+
+  // ---------- POGAS ----------
+  { t: "Pogas", j: "Kurš HTML tags izveido pogu?", a: ["<code>&lt;button&gt;</code>", "<code>&lt;input type=\"text\"&gt;</code>", "<code>&lt;p&gt;</code>", "<code>&lt;label&gt;</code>"], p: 0 },
+  { t: "Pogas", j: "Kurš atribūts liek pogai izsaukt funkciju, kad uz tās uzklikšķina?", a: ["<code>onclick</code>", "<code>id</code>", "<code>type</code>", "<code>placeholder</code>"], p: 0 },
+  { t: "Pogas", j: "Kas notiek, nospiežot <code>&lt;button onclick=\"sveiciens()\"&gt;</code>?", a: ["Tiek izsaukta funkcija <code>sveiciens</code>", "Lapa aizveras", "Tiek izdzēsta poga", "Nekas nenotiek"], p: 0 },
+  { t: "Pogas", j: "Kur jāraksta funkcijas darbības?", a: ["Figūriekavās <code>{ }</code>", "Kvadrātiekavās <code>[ ]</code>", "Pēdiņās <code>\" \"</code>", "Pēc <code>&lt;/html&gt;</code>"], p: 0 },
+  { t: "Pogas", j: "Kurš teksts būs redzams uz pogas <code>&lt;button id=\"p1\"&gt;Sākt&lt;/button&gt;</code>?", a: ["Sākt", "p1", "button", "Nekas"], p: 0 },
+  { t: "Pogas", j: "Kā ar JavaScript nomainīt tekstu uz pogas ar <code>id=\"poga\"</code>?", a: ["<code>document.getElementById(\"poga\").innerHTML = \"Jauns\"</code>", "<code>poga.value()</code>", "<code>button = \"Jauns\"</code>", "<code>onclick = \"Jauns\"</code>"], p: 0 },
+
+  // ---------- APRĒĶINI ----------
+  { t: "Aprēķini", j: "Cik ir <code>2 + 3 * 2</code>?", a: ["8", "10", "7", "12"], p: 0 },
+  { t: "Aprēķini", j: "Cik ir <code>(2 + 3) * 4</code>?", a: ["20", "14", "24", "9"], p: 0 },
+  { t: "Aprēķini", j: "Cik ir <code>10 % 3</code>?", a: ["1", "3", "0", "3.33"], p: 0 },
+  { t: "Aprēķini", j: "Kāpēc ievadītajai vērtībai lieto <code>Number()</code>?", a: ["Lai tekstu pārvērstu skaitlī", "Lai noapaļotu skaitli", "Lai izvadītu skaitli lapā", "Lai izdzēstu ievadi"], p: 0 },
+  { t: "Aprēķini", j: "Ko izvadīs <code>\"5\" + \"3\"</code>?", a: ["53", "8", "15", "Kļūdu"], p: 0 },
+  { t: "Aprēķini", j: "Cik ir <code>Math.sqrt(49)</code>?", a: ["7", "49", "24.5", "2401"], p: 0 },
+  { t: "Aprēķini", j: "Cik ir <code>Math.round(4.6)</code>?", a: ["5", "4", "4.6", "6"], p: 0 },
+  { t: "Aprēķini", j: "Ko dara <code>rez.toFixed(2)</code>?", a: ["Atstāj 2 ciparus aiz komata", "Reizina ar 2", "Kāpina 2. pakāpē", "Izdzēš 2 ciparus"], p: 0 },
+
+  // ---------- IZVADE ----------
+  { t: "Izvade", j: "Kā nomainīt elementa iekšējo tekstu lapā?", a: ["<code>.innerHTML = \"Teksts\"</code>", "<code>.value()</code>", "<code>.color = \"Teksts\"</code>", "<code>.src = \"Teksts\"</code>"], p: 0 },
+  { t: "Izvade", j: "Kā JavaScript atrod HTML elementu ar <code>id=\"atbilde\"</code>?", a: ["<code>document.getElementById(\"atbilde\")</code>", "<code>document.atbilde()</code>", "<code>getId(atbilde)</code>", "<code>find(\"atbilde\")</code>"], p: 0 },
+  { t: "Izvade", j: "Kura komanda parāda paziņojuma logu ar tekstu?", a: ["<code>alert()</code>", "<code>prompt()</code>", "<code>Number()</code>", "<code>let()</code>"], p: 0 },
+  { t: "Izvade", j: "Kura komanda izvada tekstu konsoles logā (F12 → Console)?", a: ["<code>console.log()</code>", "<code>alert()</code>", "<code>innerHTML</code>", "<code>prompt()</code>"], p: 0 },
+  { t: "Izvade", j: "Kā paslēpt elementu ar JavaScript?", a: ["<code>style.display = \"none\"</code>", "<code>style.color = \"none\"</code>", "<code>innerHTML = \"hide\"</code>", "<code>value = 0</code>"], p: 0 },
+  { t: "Izvade", j: "Kā nomainīt teksta krāsu uz zilu?", a: ["<code>style.color = \"blue\"</code>", "<code>style.background = \"blue\"</code>", "<code>innerHTML = \"blue\"</code>", "<code>color(\"blue\")</code>"], p: 0 },
+
+  // ---------- KODA LASĪŠANA (k: kods, s: paskaidrojums pēc atbildes) ----------
+  { t: "Koda lasīšana", j: "Izlasi kodu. Ko tas dara?",
+    k: 'let a = 4;\nlet b = 3;\nlet c = a * b + 2;\ndocument.getElementById("rez").innerHTML = c;',
+    a: ["Lapā elementā <code>rez</code> izvada 14", "Lapā izvada 20", "Lapā izvada tekstu <code>a * b + 2</code>", "Paziņojuma logā parāda 14"], p: 0,
+    s: "Vispirms izpilda reizināšanu: 4 * 3 = 12, tad pieskaita 2, tāpēc c = 14. <code>innerHTML</code> ieraksta šo vērtību elementā ar <code>id=\"rez\"</code>." },
+  { t: "Koda lasīšana", j: "Lietotājs ievada <b>Anna</b> un nospiež pogu OK. Kas notiek?",
+    k: '<input id="vards" type="text">\n<button onclick="sveikt()">OK</button>\n<p id="teksts"></p>\n\nfunction sveikt() {\n  let v = document.getElementById("vards").value;\n  document.getElementById("teksts").innerHTML = "Sveiks, " + v + "!";\n}',
+    a: ["Rindkopā parādās teksts: Sveiks, Anna!", "Parādās paziņojuma logs: Sveiks, Anna!", "Uz pogas teksts nomainās uz Anna", "Nekas, jo funkcija netiek izsaukta"], p: 0,
+    s: "Poga ar <code>onclick</code> izsauc funkciju <code>sveikt()</code>. Tā ar <code>.value</code> nolasa ievadīto vārdu, ar <code>+</code> to savieno ar tekstu un ar <code>innerHTML</code> izvada rindkopā <code>teksts</code>." },
+  { t: "Koda lasīšana", j: "Ievades laukos ievadīti skaitļi <b>2</b> un <b>3</b>. Ko izvadīs kods?",
+    k: 'let x = document.getElementById("sk1").value;\nlet y = document.getElementById("sk2").value;\ndocument.getElementById("rez").innerHTML = x + y;',
+    a: ["23, jo <code>.value</code> atgriež tekstu un <code>+</code> tekstus savieno", "5, jo skaitļus saskaita", "6, jo skaitļus sareizina", "Kļūdu, jo nav <code>Number()</code>"], p: 0,
+    s: "<code>.value</code> vienmēr atgriež tekstu: \"2\" un \"3\". Teksti ar <code>+</code> tiek savienoti, tāpēc rezultāts ir 23. Lai saskaitītu, jāraksta <code>Number(x) + Number(y)</code>." },
+  { t: "Koda lasīšana", j: "Izlasi funkciju. Kas notiek, kad tā tiek izsaukta?",
+    k: 'function krasa() {\n  document.body.style.backgroundColor = "yellow";\n  document.getElementById("poga").style.display = "none";\n}',
+    a: ["Visas lapas fons kļūst dzeltens un poga pazūd", "Poga kļūst dzeltena", "Teksts kļūst dzeltens un poga parādās", "Lapa aizveras"], p: 0,
+    s: "<code>document.body.style.backgroundColor</code> maina visas lapas fona krāsu. <code>style.display = \"none\"</code> paslēpj elementu ar <code>id=\"poga\"</code>." },
+  { t: "Koda lasīšana", j: "Izlasi kodu. Ko tas dara?",
+    k: 'let r = Number(prompt("Ievadi rādiusu:"));\nlet s = Math.PI * r ** 2;\nalert(s.toFixed(2));',
+    a: ["Prasa rādiusu, aprēķina riņķa laukumu un parāda to ar 2 cipariem aiz komata", "Aprēķina riņķa līnijas garumu", "Izvada rādiusu tīmekļa lapā", "Noapaļo rādiusu līdz 2"], p: 0,
+    s: "<code>prompt()</code> prasa rādiusu, <code>Number()</code> pārvērš to skaitlī. Formula π · r² aprēķina riņķa laukumu, <code>toFixed(2)</code> atstāj 2 ciparus aiz komata, <code>alert()</code> parāda rezultātu logā." }
+];
+
+const JAUTAJUMI_KATRAM = 15;
+
+// =====================================================
+//  SPĒLES STĀVOKLIS
+// =====================================================
+let speletaji = [
+  { vards: "", tels: 0, punkti: 0 },
+  { vards: "", tels: 2, punkti: 0 }
+];
+let karta = [];      // visi 20 jautājumi spēles secībā
+let nr = 0;          // kurš jautājums tagad (0–19)
+let atbildets = false;
+let atskaite = [];   // katras atbildes ieraksts
+let klase = "";
+let beiguDati = null;
+
+function sajaukt(masivs) {
+  let kopija = masivs.slice();
+  for (let i = kopija.length - 1; i > 0; i--) {
+    let j = Math.floor(Math.random() * (i + 1));
+    [kopija[i], kopija[j]] = [kopija[j], kopija[i]];
+  }
+  return kopija;
+}
+
+function el(id) { return document.getElementById(id); }
+
+// No HTML teksta izveido parastu tekstu (atskaitei un e-pastam)
+function tirsTeksts(html) {
+  const d = document.createElement("div");
+  d.innerHTML = html.replace(/<br\s*\/?>/gi, " ");
+  return d.textContent.replace(/\s+/g, " ").trim();
+}
+
+function escapeHtml(t) {
+  return String(t).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+}
+
+function paraditEkranu(id) {
+  for (const e of document.querySelectorAll(".ekrans")) e.classList.remove("aktivs");
+  el(id).classList.add("aktivs");
+  window.scrollTo(0, 0);
+}
+
+// =====================================================
+//  SĀKUMS: tēlu izvēle
+// =====================================================
+function zimetAvatarus(sp) {
+  const vieta = el("avatari" + (sp + 1));
+  vieta.innerHTML = TELI.map((t, i) =>
+    '<button type="button" title="' + t.nosaukums + '" aria-label="' + t.nosaukums + '" data-i="' + i + '"' +
+    (speletaji[sp].tels === i ? ' class="izvelets"' : '') + '>' + t.svg + '</button>'
+  ).join("");
+  for (const b of vieta.querySelectorAll("button")) {
+    b.addEventListener("click", () => {
+      speletaji[sp].tels = Number(b.dataset.i);
+      zimetAvatarus(sp);
+    });
+  }
+}
+
+// Katram spēlētājam: 2 jautājumi no katras tēmas, abiem dažādi
+function sadalitJautajumus() {
+  const sp1 = [], sp2 = [];
+  // 2 koda lasīšanas jautājumi katram
+  const kodi = sajaukt(JAUTAJUMI.filter(q => q.t === "Koda lasīšana"));
+  sp1.push(kodi[0], kodi[1]);
+  sp2.push(kodi[2], kodi[3]);
+  // Vēl 13: trīs nejaušām tēmām pa 3 jautājumiem, pārējām divām pa 2
+  const temuSeciba = sajaukt(TEMAS);
+  temuSeciba.forEach((tema, i) => {
+    const n = i < 3 ? 3 : 2;
+    const temas = sajaukt(JAUTAJUMI.filter(q => q.t === tema));
+    sp1.push(...temas.slice(0, n));
+    sp2.push(...temas.slice(n, 2 * n));
+  });
+  const a = sajaukt(sp1), b = sajaukt(sp2);
+  const rinda = [];
+  for (let i = 0; i < JAUTAJUMI_KATRAM; i++) {
+    rinda.push({ sp: 0, jaut: a[i], nrSpeletajam: i + 1 });
+    rinda.push({ sp: 1, jaut: b[i], nrSpeletajam: i + 1 });
+  }
+  return rinda;
+}
+
+function saktSpeli() {
+  const v1 = el("vards1").value.trim();
+  const v2 = el("vards2").value.trim();
+  if (v1 === "" || v2 === "") {
+    el("sakumaKluda").textContent = "Abiem spēlētājiem jāievada savs vārds!";
+    return;
+  }
+  if (speletaji[0].tels === speletaji[1].tels) {
+    el("sakumaKluda").textContent = "Izvēlieties katrs savu tēlu!";
+    return;
+  }
+  el("sakumaKluda").textContent = "";
+  speletaji[0].vards = v1;
+  speletaji[1].vards = v2;
+  speletaji[0].punkti = 0;
+  speletaji[1].punkti = 0;
+  klase = el("klase").value.trim();
+  atskaite = [];
+  karta = sadalitJautajumus();
+  nr = 0;
+
+  for (let sp = 0; sp < 2; sp++) {
+    el("bilde" + (sp + 1)).innerHTML = TELI[speletaji[sp].tels].svg;
+    el("tabloVards" + (sp + 1)).textContent = speletaji[sp].vards;
+    el("punkti" + (sp + 1)).textContent = "0";
+  }
+  paraditEkranu("spelesEkrans");
+  raditJautajumu();
+}
+
+// =====================================================
+//  SPĒLE: jautājuma rādīšana un atbildes pārbaude
+// =====================================================
+function raditJautajumu() {
+  atbildets = false;
+  const k = karta[nr];
+  const sp = k.sp;
+
+  el("karte1").classList.toggle("gajiens", sp === 0);
+  el("karte2").classList.toggle("gajiens", sp === 1);
+
+  const kurs = el("kursAtbild");
+  kurs.className = sp === 0 ? "p1" : "p2";
+  kurs.innerHTML = "Atbild " + escapeHtml(speletaji[sp].vards) + " · jautājums " + k.nrSpeletajam + " no " + JAUTAJUMI_KATRAM +
+                   '<span class="tema">' + k.jaut.t + '</span>';
+
+  el("progresaJosla").style.width = (nr / karta.length * 100) + "%";
+  el("progresaTeksts").textContent = "Kopā atbildēti " + nr + " no " + karta.length + " jautājumiem";
+
+  el("jautajums").innerHTML = k.jaut.j;
+  if (k.jaut.k) {
+    el("kods").textContent = k.jaut.k;
+    el("kods").style.display = "block";
+  } else {
+    el("kods").style.display = "none";
+  }
+  el("paskaidrojums").style.display = "none";
+
+  const varianti = sajaukt(k.jaut.a.map((teksts, i) => ({ teksts: teksts, pareiza: i === k.jaut.p })));
+  const burti = ["A", "B", "C", "D"];
+  el("atbildes").innerHTML = varianti.map((v, i) =>
+    '<button type="button" data-pareiza="' + v.pareiza + '"><span class="burts">' + burti[i] + '</span><span>' + v.teksts + '</span></button>'
+  ).join("");
+  for (const b of el("atbildes").querySelectorAll("button")) {
+    b.addEventListener("click", () => parbauditAtbildi(b));
+  }
+
+  el("atsauksme").textContent = "";
+  el("atsauksme").className = "";
+  el("talakPoga").style.display = "none";
+}
+
+function parbauditAtbildi(poga) {
+  if (atbildets) return;
+  atbildets = true;
+  const k = karta[nr];
+  const sp = k.sp;
+  const pareizi = poga.dataset.pareiza === "true";
+
+  for (const b of el("atbildes").querySelectorAll("button")) {
+    b.disabled = true;
+    if (b.dataset.pareiza === "true") b.classList.add("pareizi");
+  }
+
+  // Ieraksts atskaitei
+  atskaite.push({
+    sp: sp,
+    speletajs: speletaji[sp].vards,
+    nr: k.nrSpeletajam,
+    tema: k.jaut.t,
+    jautajums: tirsTeksts(k.jaut.j),
+    atbilde: tirsTeksts(poga.querySelector("span:last-child").innerHTML),
+    pareiza: tirsTeksts(k.jaut.a[k.jaut.p]),
+    ok: pareizi
+  });
+
+  if (pareizi) {
+    speletaji[sp].punkti = speletaji[sp].punkti + 1;
+    const p = el("punkti" + (sp + 1));
+    p.textContent = speletaji[sp].punkti;
+    p.classList.remove("pop"); void p.offsetWidth; p.classList.add("pop");
+    el("atsauksme").textContent = "Pareizi! " + speletaji[sp].vards + " saņem 1 punktu.";
+    el("atsauksme").className = "labi";
+  } else {
+    poga.classList.add("nepareizi");
+    el("atsauksme").textContent = "Nepareizi! Pareizā atbilde iezīmēta zaļā krāsā.";
+    el("atsauksme").className = "slikti";
+  }
+
+  if (k.jaut.s) {
+    el("paskaidrojums").innerHTML = "<b>Paskaidrojums:</b> " + k.jaut.s;
+    el("paskaidrojums").style.display = "block";
+  }
+
+  const talak = el("talakPoga");
+  talak.textContent = (nr + 1 < karta.length) ? "Tālāk: atbild " + speletaji[karta[nr + 1].sp].vards : "Skatīt rezultātus";
+  talak.style.display = "block";
+  talak.focus();
+}
+
+function nakamais() {
+  nr = nr + 1;
+  if (nr < karta.length) raditJautajumu();
+  else beigas();
+}
+
+// =====================================================
+//  BEIGAS: uzvarētājs, atskaite, sūtīšana skolotājai
+// =====================================================
+function beigas() {
+  const a = speletaji[0], b = speletaji[1];
+  let uzvaretajs = null;
+  if (a.punkti > b.punkti) uzvaretajs = a;
+  if (b.punkti > a.punkti) uzvaretajs = b;
+
+  if (uzvaretajs) {
+    el("uzvaretajaBilde").innerHTML = TELI[uzvaretajs.tels].svg;
+    el("kronis").style.display = "block";
+    el("uzvarasTeksts").textContent = "Uzvarēja " + uzvaretajs.vards + "!";
+    el("uzvarasApraksts").textContent = "Apsveicam! Tu esi īsts JavaScript kosmonauts.";
+  } else {
+    el("uzvaretajaBilde").innerHTML =
+      '<svg viewBox="0 0 100 100"><circle cx="50" cy="50" r="48" fill="#2d2475"/><text x="50" y="62" text-anchor="middle" font-size="34" font-weight="800" fill="#ffd166" font-family="Arial">=</text></svg>';
+    el("kronis").style.display = "none";
+    el("uzvarasTeksts").textContent = "Neizšķirts!";
+    el("uzvarasApraksts").textContent = "Abi spēlētāji savāca vienādu punktu skaitu.";
+  }
+
+  el("rezultati").innerHTML = speletaji.map(s =>
+    '<div class="rez"><div class="bilde">' + TELI[s.tels].svg + '</div><div>' + escapeHtml(s.vards) +
+    '<br><b>' + s.punkti + '</b> / ' + JAUTAJUMI_KATRAM + '</div></div>'
+  ).join("");
+
+  // Atskaites tabula lapā (sakārtota pa spēlētājiem)
+  const sakartota = atskaite.slice().sort((x, y) => x.sp - y.sp || x.nr - y.nr);
+  el("atskaitesRindas").innerHTML = sakartota.map(r =>
+    "<tr><td>" + escapeHtml(r.speletajs) + "</td><td>" + r.nr + "</td><td>" + r.tema + "</td><td>" + escapeHtml(r.jautajums) +
+    "</td><td>" + escapeHtml(r.atbilde) + "</td><td>" + escapeHtml(r.pareiza) + "</td>" +
+    (r.ok ? '<td class="ok">Pareizi</td>' : '<td class="ne">Nepareizi</td>') + "</tr>"
+  ).join("");
+
+  el("progresaJosla").style.width = "100%";
+  paraditEkranu("beiguEkrans");
+
+  beiguDati = {
+    uzvaretajs: uzvaretajs ? uzvaretajs.vards : "Neizšķirts",
+    sakartota: sakartota
+  };
+  sutitSkolotajai();
+  saglabatPDF();
+}
+
+// =====================================================
+//  PDF FAILS ar rezultātiem (saglabājas lejupielāžu mapē)
+// =====================================================
+function saglabatPDF() {
+  const statuss = el("pdfStatuss");
+  if (typeof html2pdf === "undefined") {
+    statuss.className = "err";
+    statuss.textContent = "PDF failu neizdevās izveidot (nav interneta savienojuma).";
+    return;
+  }
+  statuss.className = "";
+  statuss.textContent = "Saglabā PDF failu…";
+
+  const a = speletaji[0], b = speletaji[1];
+  const datums = new Date();
+  const datumsTeksts = datums.toLocaleString("lv-LV");
+  const rindas = beiguDati.sakartota.map((r, i) =>
+    '<tr style="background:' + (i % 2 ? "#f5f3fc" : "#ffffff") + '">' +
+    '<td>' + escapeHtml(r.speletajs) + '</td><td style="text-align:center">' + r.nr + '</td><td>' + r.tema + '</td>' +
+    '<td>' + escapeHtml(r.jautajums) + '</td><td class="k">' + escapeHtml(r.atbilde) + '</td><td class="k">' + escapeHtml(r.pareiza) + '</td>' +
+    '<td style="font-weight:bold;color:' + (r.ok ? "#137a52" : "#c0392b") + '">' + (r.ok ? "Pareizi" : "Nepareizi") + '</td></tr>'
+  ).join("");
+
+  const html =
+    '<div style="font-family:Arial,Helvetica,sans-serif;color:#1a1640;font-size:11px;width:700px">' +
+    '<style>table{border-collapse:collapse;width:100%}th,td{border:1px solid #cfc8ee;padding:5px 6px;vertical-align:top;text-align:left}td.k{word-break:break-all}th{background:#2d2475;color:#fff}tr{page-break-inside:avoid}table.atsk{table-layout:fixed}</style>' +
+    '<h1 style="font-size:22px;margin:0 0 4px">JS duelis kosmosā – rezultāti</h1>' +
+    '<div style="color:#555;margin-bottom:12px">Datums: ' + datumsTeksts + ' · Klase: ' + escapeHtml(klase || "nav norādīta") + '</div>' +
+    '<table style="width:auto;margin-bottom:14px"><tr><th>Spēlētājs</th><th>Punkti</th></tr>' +
+    '<tr><td>' + escapeHtml(a.vards) + '</td><td>' + a.punkti + ' / ' + JAUTAJUMI_KATRAM + '</td></tr>' +
+    '<tr><td>' + escapeHtml(b.vards) + '</td><td>' + b.punkti + ' / ' + JAUTAJUMI_KATRAM + '</td></tr></table>' +
+    '<div style="font-size:16px;font-weight:bold;margin-bottom:14px">Uzvarētājs: ' + escapeHtml(beiguDati.uzvaretajs) + '</div>' +
+    '<h2 style="font-size:14px;margin:0 0 6px">Atskaite par katru atbildi</h2>' +
+    '<table class="atsk"><colgroup><col style="width:12%"><col style="width:5%"><col style="width:11%"><col style="width:26%"><col style="width:16%"><col style="width:16%"><col style="width:14%"></colgroup>' +
+    '<thead><tr><th>Spēlētājs</th><th>Nr.</th><th>Tēma</th><th>Jautājums</th><th>Atbilde</th><th>Pareizā atbilde</th><th>Rezultāts</th></tr></thead>' +
+    '<tbody>' + rindas + '</tbody></table></div>';
+
+  const drosi = t => t.replace(/[^\p{L}\p{N}]+/gu, "_");
+  const failaNosaukums = "JS_duelis_" + drosi(a.vards) + "_" + drosi(b.vards) + "_" +
+    datums.getFullYear() + "-" + String(datums.getMonth() + 1).padStart(2, "0") + "-" + String(datums.getDate()).padStart(2, "0") + ".pdf";
+
+  html2pdf().set({
+    margin: [10, 10, 12, 10],
+    filename: failaNosaukums,
+    image: { type: "jpeg", quality: 0.95 },
+    html2canvas: { scale: 2, backgroundColor: "#ffffff" },
+    jsPDF: { unit: "mm", format: "a4", orientation: "portrait" },
+    pagebreak: { mode: ["css", "legacy"], avoid: "tr" }
+  }).from(html).save().then(() => {
+    statuss.className = "ok";
+    statuss.textContent = "PDF fails saglabāts: " + failaNosaukums;
+  }).catch(() => {
+    statuss.className = "err";
+    statuss.textContent = "PDF failu neizdevās saglabāt.";
+  });
+}
+
+// Sagatavo datus e-pastam: katrs lauks = viena tabulas rinda
+function epastaDati() {
+  const a = speletaji[0], b = speletaji[1];
+  const datums = new Date().toLocaleString("lv-LV");
+  const dati = {
+    _subject: "JS duelis: " + a.vards + " " + a.punkti + " : " + b.punkti + " " + b.vards + (klase ? " (" + klase + ")" : ""),
+    _template: "table",
+    _captcha: "false",
+    "Datums un laiks": datums,
+    "Klase": klase || "nav norādīta",
+    "UZVARĒTĀJS": beiguDati.uzvaretajs,
+    ["Punkti – " + a.vards]: a.punkti + " / " + JAUTAJUMI_KATRAM,
+    ["Punkti – " + b.vards]: b.punkti + " / " + JAUTAJUMI_KATRAM
+  };
+  for (const r of beiguDati.sakartota) {
+    dati[r.speletajs + " – " + r.nr + ". jautājums (" + r.tema + ")"] =
+      (r.ok ? "PAREIZI" : "NEPAREIZI") + " | " + r.jautajums + " | Atbilde: " + r.atbilde + " | Pareizā: " + r.pareiza;
+  }
+  return dati;
+}
+
+async function sutitSkolotajai() {
+  const statuss = el("sutisanasStatuss");
+  statuss.className = "";
+  statuss.textContent = "Sūta rezultātus skolotājai…";
+
+  try {
+    const atbilde = await fetch("https://formsubmit.co/ajax/" + SKOLOTAJAS_EPASTS, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "Accept": "application/json" },
+      body: JSON.stringify(epastaDati())
+    });
+    const json = await atbilde.json().catch(() => ({}));
+    if (!atbilde.ok || String(json.success) === "false") throw new Error(json.message || "Neizdevās");
+    statuss.className = "ok";
+    statuss.textContent = "Rezultāti nosūtīti skolotājai uz e-pastu.";
+  } catch (e) {
+    statuss.className = "err";
+    statuss.textContent = "Rezultātus neizdevās nosūtīt uz e-pastu. Pārbaudi interneta savienojumu.";
+  }
+}
+
+// =====================================================
+//  POGU SASAISTE UN ZVAIGZNES
+// =====================================================
+el("saktPoga").addEventListener("click", saktSpeli);
+el("talakPoga").addEventListener("click", nakamais);
+el("atkalPoga").addEventListener("click", () => paraditEkranu("sakumaEkrans"));
+for (const id of ["vards1", "vards2", "klase"]) {
+  el(id).addEventListener("keydown", e => { if (e.key === "Enter") saktSpeli(); });
+}
+zimetAvatarus(0);
+zimetAvatarus(1);
+
+let zv = "";
+for (let i = 0; i < 90; i++) {
+  zv += '<circle cx="' + (Math.random() * 100).toFixed(1) + '%" cy="' + (Math.random() * 100).toFixed(1) +
+        '%" r="' + (0.5 + Math.random() * 1.5).toFixed(1) + '" fill="#fff" opacity="' + (0.3 + Math.random() * 0.6).toFixed(2) + '"/>';
+}
+el("zvaigznes").innerHTML = zv;
+</script>
+</body>
+</html>
